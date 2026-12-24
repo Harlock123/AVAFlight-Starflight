@@ -11,8 +11,7 @@
 
 ## macOS
 
-- The output is a bare executable, not a `.app` bundle. It is not signed or notarised, so Gatekeeper will warn. Run it from Terminal, or use `xattr -d com.apple.quarantine AVAFlight`.
-- A distributable `.app` (Info.plist, icon, codesign, notarisation) is deferred.
+- Since 1.2.0 the download is `AVAFlight.app`, with its icon and an ad hoc signature sealing the whole bundle. It has no Apple developer ID and is not notarised, so the first time macOS won't open it: click **Open Anyway** in System Settings › Privacy & Security (or `xattr -dr com.apple.quarantine AVAFlight.app`).
 
 ## Linux
 

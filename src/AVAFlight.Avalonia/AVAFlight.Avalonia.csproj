@@ -6,13 +6,16 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <!-- The .exe's icon on Windows (Explorer, shortcuts, the taskbar). Assets/make-icons.sh makes it from AppIcon.svg. -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- Single-file publishing: native libs (libSkiaSharp, libHarfBuzzSharp, SDL3, ...) are
        bundled into the executable and extracted at first run. See docs/ARCHITECTURE.md. -->
   <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <!-- Everything in the one file (the SDK warns this is a legacy mode; kept so a download is always one file). -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
@@ -22,7 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <!-- The window's icon comes from AppIcon.ico; the icon's sources, its script and the macOS .icns stay out. -->
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\*.svg;Assets\*.sh;Assets\*.icns;Assets\AppIcon.png" />
+    <!-- The 512 px icon, which install-desktop writes out for Linux app launchers. -->
+    <EmbeddedResource Include="Assets\AppIcon.png" LogicalName="AppIcon.png" />
   </ItemGroup>
 
   <ItemGroup>

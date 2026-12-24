@@ -31,12 +31,23 @@ every push to `main`. Each download is one self-contained executable: no .NET in
 needed.
 
 ```bash
-tar -xzf AVAFlight-linux-arm64.tar.gz      # or linux-x64, osx-arm64, osx-x64
+tar -xzf AVAFlight-linux-arm64.tar.gz      # or linux-x64
 ./AVAFlight
 ```
 
-On Windows, unzip `AVAFlight-win-x64.zip` (or `-win-arm64`) and run `AVAFlight.exe`. On macOS, if
-Gatekeeper refuses to open it, run `xattr -d com.apple.quarantine AVAFlight` once.
+- **Windows**: unzip `AVAFlight-win-x64.zip` (or `-win-arm64`) and run `AVAFlight.exe`.
+- **macOS**: untar `AVAFlight-osx-arm64.tar.gz` (Apple silicon) or `-osx-x64` (Intel) and open `AVAFlight.app`. It
+  isn't signed with an Apple developer ID, so the first time macOS won't open it: choose **Done**, then open
+  **System Settings › Privacy & Security**, scroll down to the note about AVAFlight and click **Open Anyway**. If
+  macOS says instead that the app "is damaged and can't be opened", clear the download mark once in Terminal, in
+  the folder the app is in, then open it:
+  ```bash
+  xattr -dr com.apple.quarantine AVAFlight.app
+  ```
+- **Linux**: untar and run `./AVAFlight`. To put it in the app launcher with its icon, run
+  `./AVAFlight install-desktop` once (`uninstall-desktop` takes it out; after moving the game, install again).
+
+`AVAFlight --version` prints the version and exits.
 
 ### Linux: sound and gamepads
 
@@ -79,7 +90,7 @@ dotnet publish src/AVAFlight.Avalonia -c Release -r win-arm64 --self-contained -
 dotnet publish src/AVAFlight.Avalonia -c Release -r linux-arm64 --self-contained -p:PublishSingleFile=true
 ```
 
-**CI:** `.github/workflows/publish.yml` runs the tests, publishes six targets (Windows, Linux and macOS, each on x64 and arm64) on native GitHub runners, smoke-tests each binary, and uploads the archives as artifacts. Every push to `main` refreshes the rolling `latest` pre-release with them, and a `v*` tag makes a proper release. If GitHub cannot allocate a macOS or ARM runner, `.github/workflows/retry-macos.yml` re-runs the cancelled jobs automatically (up to 3 attempts); real failures are never retried.
+**CI:** `.github/workflows/publish.yml` runs the tests, publishes six targets (Windows, Linux and macOS, each on x64 and arm64) on native GitHub runners, checks each is one file with SDL3 and Skia inside, smoke-tests each binary, packs the macOS ones as a sealed, ad hoc signed `AVAFlight.app`, and uploads the archives as artifacts. Every push to `main` refreshes the rolling `latest` pre-release with them, and a `v*` tag makes a proper release. If GitHub cannot allocate a macOS or ARM runner, `.github/workflows/retry-macos.yml` re-runs the cancelled jobs automatically (up to 3 attempts); real failures are never retried.
 
 To verify a published binary, run `publish/<rid>/AVAFlight --smoke-test`. It prints `AVAFLIGHT_SMOKE_OK: main menu reached` and exits with code 0.
 

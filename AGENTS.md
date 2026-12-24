@@ -20,7 +20,9 @@ tools/screenshots.sh                              # refresh docs/screenshots (AV
 ./publish.sh [rid ...]                            # single-file builds into publish/<rid>/ (publish.ps1 on Windows)
 ```
 
-- Run arguments: `--mute` and `--smoke-test` (CI uses the latter to check a binary reaches the main menu).
+- Run arguments: `--mute` and `--smoke-test` (CI uses the latter to check a binary reaches the main menu);
+  `--version`/`-v` prints `AVAFlight <version>`; `install-desktop` / `uninstall-desktop` (Linux) add it to or take it
+  out of the app launcher.
 - `AVAFLIGHT_HOME` overrides the data folder; `AVAFLIGHT_SMOKE_FILE` is where the smoke test writes its result.
 
 ## Layout
@@ -51,6 +53,22 @@ tools/screenshots.sh                              # refresh docs/screenshots (AV
 - **Input goes through `InputMapper`.** One-shot actions fire once per physical press; directions repeat.
 - **Fidelity and legal rules** in `CONTRIBUTING.md` apply: label new numbers with their evidence level, record
   historical changes in `docs/FIDELITY.md`, and copy nothing from the original game or the unlicensed decompilation.
+- **The icon** is drawn in `src/AVAFlight.Avalonia/Assets/AppIcon.svg` (and `AppIcon-small.svg`, simpler shapes for
+  16 to 24 px). `Assets/make-icons.sh` renders them into `AppIcon.ico` (the .exe's `ApplicationIcon`, and the window's
+  `Icon`), `AppIcon.png` and `AppIcon.icns`; commit what it writes. A new window needs `Icon="/Assets/AppIcon.ico"`.
+  On macOS, `publish.yml` puts the program in `AVAFlight.app` with `AppIcon.icns` and `packaging/macos/Info.plist`,
+  then `codesign --force --sign -` seals the whole bundle ad hoc and `codesign --verify --deep --strict` checks it;
+  the program must start from inside it (`--version`). There's no developer ID or notarization, so users click
+  **Open Anyway** in System Settings › Privacy & Security, with `xattr -dr com.apple.quarantine AVAFlight.app` as the
+  fallback (README, `packaging/release-install.md`). On Linux, `install-desktop`
+  (`src/AVAFlight.Avalonia/Desktop/DesktopEntry.cs`, run by `Program` before any window) writes
+  `~/.local/share/applications/avaflight.desktop` and the PNG; its `StartupWMClass` is the window's X11 class, the
+  assembly name `AVAFlight`. The icon is original art: never the original game's logo, lettering, ships or box art.
+- **One self-extracting file.** The app project sets `IncludeNativeLibrariesForSelfExtract` and
+  `IncludeAllContentForSelfExtract` for single-file publishes; CI checks with `tools/check_single_file.py` that
+  SDL3 and Skia are packed inside for the right machine.
+- **The version** is `<Version>` in `Directory.Build.props`; `--version` prints it, CI checks it, and the macOS
+  build writes it into `Info.plist`.
 
 ## Making a change
 
@@ -62,7 +80,9 @@ tools/screenshots.sh                              # refresh docs/screenshots (AV
 
 - `.github/workflows/publish.yml` runs on pushes to `main`, `v*` tags and pull requests.
   - It runs the tests, then publishes win-x64/arm64, linux-x64/arm64 and osx-x64/arm64 on native runners.
-  - It checks each is a single file and smoke-tests it to the main menu.
+  - It checks each is a single file (SDL3 and Skia inside), that it prints its version, and smoke-tests it to the
+    main menu. The macOS builds become a sealed, ad hoc signed `AVAFlight.app`. A tagged release's notes start with
+    `packaging/release-install.md`; artifacts are kept for a day.
 - Pushes to `main` replace the assets of the `latest` pre-release; a `v*` tag makes a proper release.
 - `retry-macos.yml` re-runs a Publish run that failed only because a macOS or ARM runner was not allocated.
 - Dependabot opens weekly NuGet and Actions update PRs.

@@ -4,8 +4,17 @@ All notable changes to AVAFlight are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### Added
+- An app icon (an original survey ship over an unexplored world): the .exe's icon on Windows, the window's icon everywhere.
+- macOS downloads are now `AVAFlight.app`, with the icon and an ad hoc signature sealing the bundle.
+- `--version` (`-v`) prints the version and exits; on Linux, `install-desktop` / `uninstall-desktop` add the game to the app launcher with its icon.
+- CI checks that SDL3 and Skia are packed inside each single-file download for the right machine, and that each prints its version.
+
 ### Changed
 - Test tooling: `xunit.runner.visualstudio` 3.1.5 → 4.0.0 (Dependabot, #1). No effect on the game.
+- CI pins .NET SDK 10.0.401 and its runner images (ubuntu-24.04, windows-2025, macos-15).
 
 ## [1.1.0] - 2026-10-08
 
@@ -101,6 +110,7 @@ First release. Self-contained single-file builds for Windows x64, Linux x64, mac
 **Licence**
 - MIT. The bundled fonts are under the SIL Open Font License.
 
-[Unreleased]: https://github.com/Harlock123/AVAFlight-Starflight/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Harlock123/AVAFlight-Starflight/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Harlock123/AVAFlight-Starflight/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Harlock123/AVAFlight-Starflight/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Harlock123/AVAFlight-Starflight/releases/tag/v1.0.0

@@ -26,12 +26,12 @@ env:
 jobs:
   test:
     name: Test (headless)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
       - run: dotnet test tests/AVAFlight.Tests -c Release
 
   publish:
@@ -41,12 +41,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { rid: win-x64,     os: windows-latest,   exe: AVAFlight.exe }
+          - { rid: win-x64,     os: windows-2025,     exe: AVAFlight.exe }
           - { rid: win-arm64,   os: windows-11-arm,   exe: AVAFlight.exe }
-          - { rid: linux-x64,   os: ubuntu-latest,    exe: AVAFlight }
+          - { rid: linux-x64,   os: ubuntu-24.04,     exe: AVAFlight }
           - { rid: linux-arm64, os: ubuntu-24.04-arm, exe: AVAFlight }
           - { rid: osx-x64,     os: macos-15-intel,   exe: AVAFlight }
-          - { rid: osx-arm64,   os: macos-latest,     exe: AVAFlight }
+          - { rid: osx-arm64,   os: macos-15,         exe: AVAFlight }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
+          dotnet-version: '10.0.401' # pinned: 10.0.403 won't download (HTTP 409 from Microsoft, 2026-10-25)
 
       - name: Publish single-file executable
         run: ./publish.sh ${{ matrix.rid }}
@@ -64,6 +64,24 @@ jobs:
         run: |
           ls -la publish/${{ matrix.rid }}
           test "$(ls publish/${{ matrix.rid }} | wc -l)" -eq 1
+
+      - name: Check SDL3 and Skia are packed inside, built for this machine
+        run: |
+          case "${{ matrix.rid }}" in
+            win-*)   libs="SDL3.dll libSkiaSharp.dll" ;;
+            linux-*) libs="libSDL3.so libSkiaSharp.so" ;;
+            osx-*)   libs="libSDL3.dylib libSkiaSharp.dylib" ;;
+          esac
+          py=python3; command -v python3 >/dev/null 2>&1 || py=python   # Windows runners call it python
+          "$py" tools/check_single_file.py "publish/${{ matrix.rid }}/${{ matrix.exe }}" $libs
+
+      - name: Check it prints its version
+        if: runner.os != 'Windows'
+        run: |
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          out="$(publish/${{ matrix.rid }}/${{ matrix.exe }} --version)"
+          echo "$out"
+          [[ "$out" == "AVAFlight $version" ]]
 
       - name: Install Linux GUI runtime for smoke test
         if: runner.os == 'Linux'
@@ -90,12 +108,36 @@ jobs:
           grep -q AVAFLIGHT_SMOKE_OK "$AVAFLIGHT_SMOKE_FILE"
 
       - name: Package
+        # Windows gets a zip; everything else a tar.gz, which keeps the executable bit. On macOS the program
+        # goes in an app bundle, AVAFlight.app, with its icon, so Finder and the Dock show it and it opens
+        # without a Terminal window. The SDK signs the program alone; codesign then signs the whole bundle (ad
+        # hoc: there's no developer ID), which seals Info.plist and the icon into the signature. A program
+        # signed alone inside an unsealed bundle is one more reason for macOS to call the app damaged.
         run: |
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          repo="$PWD"
           cd publish/${{ matrix.rid }}
           cp ../../LICENSE ../../README.md .
           mkdir -p licenses && cp ../../licenses/* licenses/
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a ../../AVAFlight-${{ matrix.rid }}.zip . > /dev/null
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            app=AVAFlight.app
+            mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+            mv AVAFlight "$app/Contents/MacOS/AVAFlight"
+            chmod +x "$app/Contents/MacOS/AVAFlight"
+            cp "$repo/src/AVAFlight.Avalonia/Assets/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+            sed "s/__VERSION__/$version/g" "$repo/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
+            python3 -c "import plistlib, sys; plistlib.load(open(sys.argv[1], 'rb'))" "$app/Contents/Info.plist"
+            codesign --force --sign - "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|Format|Signature|Sealed Resources)'
+            # The program must still start from inside the bundle (each macOS runner is its own architecture).
+            out="$("$app/Contents/MacOS/AVAFlight" --version)"
+            echo "$out"
+            [[ "$out" == "AVAFlight $version" ]]
+            # COPYFILE_DISABLE: no ._ AppleDouble files for the Mac's extended attributes.
+            COPYFILE_DISABLE=1 tar -czf ../../AVAFlight-${{ matrix.rid }}.tar.gz .
           else
             tar -czf ../../AVAFlight-${{ matrix.rid }}.tar.gz .
           fi
@@ -105,13 +147,15 @@ jobs:
           name: AVAFlight-${{ matrix.rid }}
           path: AVAFlight-${{ matrix.rid }}.*
           if-no-files-found: error
+          # Only the release job needs them, minutes later: keep the account's artifact storage free.
+          retention-days: 1
 
   release:
     name: Release
     # Pushes to main refresh the rolling "latest" pre-release; a v* tag makes a proper release.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moves to 26 on 2026-10-19
     permissions:
       contents: write
     steps:
@@ -119,6 +163,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # A tagged release's notes start with packaging/release-install.md (how to install on each system).
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          sparse-checkout: |
+            packaging/release-install.md
+          sparse-checkout-cone-mode: false
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,9 +177,10 @@ jobs:
         run: |
           # Retry GitHub API calls a few times: a transient error must not leave a half-done release.
           retry() { for i in 1 2 3 4; do "$@" && return 0; echo "attempt $i failed: $*" >&2; sleep $((i * 15)); done; return 1; }
-          notes="Built automatically from ${GITHUB_SHA::7} on main. Unzip or untar and run AVAFlight (./AVAFlight on Linux and macOS, AVAFlight.exe on Windows)."
+          notes="Built automatically from ${GITHUB_SHA::7} on main. Unzip or untar, then: on Windows run AVAFlight.exe; on macOS, open AVAFlight.app; the first time macOS won't open it (it isn't signed with an Apple developer ID), so click Open Anyway in System Settings, Privacy & Security (if it says the app is damaged instead, run xattr -dr com.apple.quarantine AVAFlight.app in Terminal once, in the folder you unpacked it to); on Linux run ./AVAFlight, and ./AVAFlight install-desktop to add it to the app launcher."
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            retry gh release create "$GITHUB_REF_NAME" dist/* --title "AVAFlight $GITHUB_REF_NAME" --generate-notes
+            retry gh release create "$GITHUB_REF_NAME" dist/* --title "AVAFlight $GITHUB_REF_NAME" \
+              --notes-file source/packaging/release-install.md --generate-notes  # how to install, then the changelog
           elif gh release view latest >/dev/null 2>&1; then
             # A rolling pre-release of the newest main build, updated in place and never deleted: replace the
             # files first (the old release stays usable if this fails), then move the tag, then the notes.
